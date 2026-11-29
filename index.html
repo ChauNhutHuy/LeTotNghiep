@@ -65,7 +65,7 @@
             flex-direction: column;
             align-items: center;
             justify-content: flex-start;
-            padding: 18px 16px 44px;
+            padding: 18px 16px 68px;
             overflow-x: hidden;
         }
 
@@ -299,10 +299,51 @@
             letter-spacing: 0.14em;
             line-height: 1;
         }
+
+        /* Sóng nhạc tối giản */
+        .music-bar {
+            width: 2px;
+            height: 10px;
+            border-radius: 999px;
+            background-color: #d32f2f;
+            transform-origin: bottom;
+            transform: scaleY(0.35);
+            transition: transform 0.2s ease;
+        }
+        .is-playing .music-bar {
+            animation: eqPulse 0.9s ease-in-out infinite alternate;
+        }
+        .is-playing .music-bar:nth-child(2) {
+            animation-delay: -0.3s;
+        }
+        .is-playing .music-bar:nth-child(3) {
+            animation-delay: -0.6s;
+        }
+        @keyframes eqPulse {
+            0% { transform: scaleY(0.28); }
+            100% { transform: scaleY(1); }
+        }
     </style>
 </head>
 
 <body>
+
+    <!-- Nhạc nền: ưu tiên ./music.mp3 nếu có, tự động fallback sang YouTube Official Audio của Jung Kook -->
+    <audio id="bgMusic" loop preload="none" playsinline></audio>
+    <div id="ytMusicMount" style="position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;bottom:0;left:0;overflow:hidden;" aria-hidden="true">
+        <div id="ytPlayer"></div>
+    </div>
+
+    <!-- Nút bật/tắt nhạc tối giản góc dưới phải -->
+    <button id="btnMusicToggle" type="button" aria-label="Bật hoặc tắt nhạc nền Still With You - Jung Kook"
+        class="fixed bottom-4 right-4 z-40 inline-flex items-center gap-2 px-3 py-2 rounded-full bg-white/80 backdrop-blur-xl border border-white/95 shadow-md shadow-slate-400/15 text-[11px] text-slate-700 hover:bg-white active:scale-95 transition-all">
+        <span class="inline-flex items-end gap-[2.5px] h-3" aria-hidden="true">
+            <span class="music-bar"></span>
+            <span class="music-bar"></span>
+            <span class="music-bar"></span>
+        </span>
+        <span id="musicLabel" class="font-medium tracking-tight">Still With You · Jung Kook</span>
+    </button>
 
     <!-- Ánh sáng Studio & Các khối cầu bạc mờ nền -->
     <div class="studio-light-beam"></div>
@@ -831,13 +872,148 @@
                 setInterval(updateCountdown, 1000);
 
                 // ------------------------------------------------------------------
-                // 5. KHỞI CHẠY LÚC TẢI TRANG
+                // 5. NHẠC NỀN JUNG KOOK — STILL WITH YOU (AUTOPLAY + UNLOCK ON TAP)
+                // ------------------------------------------------------------------
+                const btnMusicToggle = document.getElementById('btnMusicToggle');
+                const musicLabel = document.getElementById('musicLabel');
+                const bgMusic = document.getElementById('bgMusic');
+
+                let musicMode = 'detecting'; // 'mp3' | 'youtube'
+                let isMusicPlaying = false;
+                let userPaused = false;
+                let pendingUserPlay = false;
+                let ytPlayer = null;
+                let ytReady = false;
+
+                function updateMusicUI(playing) {
+                    isMusicPlaying = playing;
+                    btnMusicToggle.classList.toggle('is-playing', playing);
+                    musicLabel.textContent = playing
+                        ? 'Still With You · Jung Kook'
+                        : 'Chạm để bật nhạc · Jung Kook';
+                }
+
+                function tryStartMusic() {
+                    if (userPaused || isMusicPlaying) return;
+                    if (musicMode === 'mp3') {
+                        bgMusic.volume = 0.75;
+                        const p = bgMusic.play();
+                        if (p && typeof p.then === 'function') {
+                            p.then(() => updateMusicUI(true)).catch(() => updateMusicUI(false));
+                        }
+                    } else if (musicMode === 'youtube') {
+                        if (ytReady && ytPlayer) {
+                            try {
+                                ytPlayer.unMute();
+                                ytPlayer.setVolume(75);
+                                ytPlayer.playVideo();
+                            } catch (_) {}
+                        } else {
+                            pendingUserPlay = true;
+                        }
+                    }
+                }
+
+                function onFirstUserGesture() {
+                    pendingUserPlay = true;
+                    tryStartMusic();
+                }
+
+                ['pointerdown', 'click', 'keydown'].forEach((evt) => {
+                    document.addEventListener(evt, (e) => {
+                        if (e.target && btnMusicToggle.contains(e.target)) return;
+                        if (!isMusicPlaying && !userPaused) {
+                            onFirstUserGesture();
+                        }
+                    }, { passive: true });
+                });
+
+                btnMusicToggle.addEventListener('click', () => {
+                    if (isMusicPlaying) {
+                        userPaused = true;
+                        if (musicMode === 'mp3') {
+                            bgMusic.pause();
+                        } else if (ytReady && ytPlayer) {
+                            ytPlayer.pauseVideo();
+                        }
+                        updateMusicUI(false);
+                    } else {
+                        userPaused = false;
+                        pendingUserPlay = true;
+                        tryStartMusic();
+                    }
+                });
+
+                function loadYouTubeMusic() {
+                    musicMode = 'youtube';
+                    window.onYouTubeIframeAPIReady = function () {
+                        ytPlayer = new YT.Player('ytPlayer', {
+                            height: '1',
+                            width: '1',
+                            videoId: 'BksBNbTIoPE', // Jung Kook - Still With You (Official Audio)
+                            playerVars: {
+                                autoplay: 1,
+                                loop: 1,
+                                playlist: 'BksBNbTIoPE',
+                                controls: 0,
+                                disablekb: 1,
+                                fs: 0,
+                                playsinline: 1,
+                                rel: 0
+                            },
+                            events: {
+                                onReady: (event) => {
+                                    ytReady = true;
+                                    event.target.setVolume(75);
+                                    if (!userPaused) {
+                                        event.target.playVideo();
+                                    }
+                                },
+                                onStateChange: (event) => {
+                                    if (event.data === YT.PlayerState.PLAYING) {
+                                        updateMusicUI(true);
+                                    } else if (event.data === YT.PlayerState.PAUSED) {
+                                        updateMusicUI(false);
+                                    } else if (event.data === YT.PlayerState.ENDED) {
+                                        event.target.playVideo();
+                                    }
+                                }
+                            }
+                        });
+                    };
+
+                    const tag = document.createElement('script');
+                    tag.src = 'https://www.youtube.com/iframe_api';
+                    document.head.appendChild(tag);
+                }
+
+                function initMusicPlayer() {
+                    updateMusicUI(false);
+                    fetch('./music.mp3', { method: 'HEAD' })
+                        .then((res) => {
+                            if (res.ok) {
+                                musicMode = 'mp3';
+                                bgMusic.src = './music.mp3';
+                                bgMusic.preload = 'auto';
+                                tryStartMusic();
+                            } else {
+                                loadYouTubeMusic();
+                            }
+                        })
+                        .catch(() => {
+                            loadYouTubeMusic();
+                        });
+                }
+
+                // ------------------------------------------------------------------
+                // 6. KHỞI CHẠY LÚC TẢI TRANG
                 // ------------------------------------------------------------------
                 window.addEventListener('load', () => {
                     syncUI();
                     updateCountdown();
                     animateCard();
                     startAutoFlip();
+                    initMusicPlayer();
                 });
             })();
     </script>
