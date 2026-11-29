@@ -881,9 +881,9 @@
                 let musicMode = 'detecting'; // 'mp3' | 'youtube'
                 let isMusicPlaying = false;
                 let userPaused = false;
-                let pendingUserPlay = false;
                 let ytPlayer = null;
                 let ytReady = false;
+                let ytWaitingUnmute = false;
 
                 function updateMusicUI(playing) {
                     isMusicPlaying = playing;
@@ -893,7 +893,7 @@
                         : 'Chạm để bật nhạc · Jung Kook';
                 }
 
-                function tryStartMusic() {
+                function tryStartMusic(fromGesture = false) {
                     if (userPaused || isMusicPlaying) return;
                     if (musicMode === 'mp3') {
                         bgMusic.volume = 0.75;
@@ -901,29 +901,24 @@
                         if (p && typeof p.then === 'function') {
                             p.then(() => updateMusicUI(true)).catch(() => updateMusicUI(false));
                         }
-                    } else if (musicMode === 'youtube') {
-                        if (ytReady && ytPlayer) {
-                            try {
-                                ytPlayer.unMute();
-                                ytPlayer.setVolume(75);
-                                ytPlayer.playVideo();
-                            } catch (_) {}
-                        } else {
-                            pendingUserPlay = true;
-                        }
+                    } else if (musicMode === 'youtube' && ytReady && ytPlayer) {
+                        try {
+                            ytPlayer.unMute();
+                            ytPlayer.setVolume(75);
+                            ytPlayer.playVideo();
+                            ytWaitingUnmute = false;
+                            if (fromGesture) {
+                                updateMusicUI(true);
+                            }
+                        } catch (_) {}
                     }
                 }
 
-                function onFirstUserGesture() {
-                    pendingUserPlay = true;
-                    tryStartMusic();
-                }
-
-                ['pointerdown', 'click', 'keydown'].forEach((evt) => {
+                ['touchstart', 'pointerdown', 'click', 'keydown'].forEach((evt) => {
                     document.addEventListener(evt, (e) => {
                         if (e.target && btnMusicToggle.contains(e.target)) return;
                         if (!isMusicPlaying && !userPaused) {
-                            onFirstUserGesture();
+                            tryStartMusic(true);
                         }
                     }, { passive: true });
                 });
@@ -939,39 +934,57 @@
                         updateMusicUI(false);
                     } else {
                         userPaused = false;
-                        pendingUserPlay = true;
-                        tryStartMusic();
+                        tryStartMusic(true);
                     }
                 });
 
                 function loadYouTubeMusic() {
                     musicMode = 'youtube';
                     window.onYouTubeIframeAPIReady = function () {
+                        const playerVars = {
+                            autoplay: 1,
+                            loop: 1,
+                            playlist: 'BksBNbTIoPE',
+                            controls: 0,
+                            disablekb: 1,
+                            fs: 0,
+                            playsinline: 1,
+                            rel: 0
+                        };
+                        if (window.location.origin && window.location.origin !== 'null') {
+                            playerVars.origin = window.location.origin;
+                        }
+
                         ytPlayer = new YT.Player('ytPlayer', {
                             height: '1',
                             width: '1',
                             videoId: 'BksBNbTIoPE', // Jung Kook - Still With You (Official Audio)
-                            playerVars: {
-                                autoplay: 1,
-                                loop: 1,
-                                playlist: 'BksBNbTIoPE',
-                                controls: 0,
-                                disablekb: 1,
-                                fs: 0,
-                                playsinline: 1,
-                                rel: 0
-                            },
+                            playerVars,
                             events: {
                                 onReady: (event) => {
                                     ytReady = true;
+                                    if (userPaused) return;
+                                    // Thử phát có tiếng ngay lúc vào trang
+                                    event.target.unMute();
                                     event.target.setVolume(75);
-                                    if (!userPaused) {
-                                        event.target.playVideo();
-                                    }
+                                    event.target.playVideo();
+
+                                    // Nếu trình duyệt chặn autoplay có tiếng, phát ngầm (mute) để sẵn sàng bật tiếng tức thì khi chạm
+                                    setTimeout(() => {
+                                        if (userPaused || isMusicPlaying) return;
+                                        try {
+                                            if (event.target.getPlayerState() !== YT.PlayerState.PLAYING) {
+                                                ytWaitingUnmute = true;
+                                                event.target.mute();
+                                                event.target.playVideo();
+                                            }
+                                        } catch (_) {}
+                                    }, 700);
                                 },
                                 onStateChange: (event) => {
                                     if (event.data === YT.PlayerState.PLAYING) {
-                                        updateMusicUI(true);
+                                        const muted = typeof event.target.isMuted === 'function' && event.target.isMuted();
+                                        updateMusicUI(!muted && !ytWaitingUnmute);
                                     } else if (event.data === YT.PlayerState.PAUSED) {
                                         updateMusicUI(false);
                                     } else if (event.data === YT.PlayerState.ENDED) {
@@ -995,7 +1008,7 @@
                                 musicMode = 'mp3';
                                 bgMusic.src = './music.mp3';
                                 bgMusic.preload = 'auto';
-                                tryStartMusic();
+                                tryStartMusic(false);
                             } else {
                                 loadYouTubeMusic();
                             }
@@ -1005,15 +1018,17 @@
                         });
                 }
 
+                // Khởi tạo nhạc sớm ngay khi script chạy để không phải chờ toàn trang load xong
+                initMusicPlayer();
+
                 // ------------------------------------------------------------------
-                // 6. KHỞI CHẠY LÚC TẢI TRANG
+                // 6. KHỞI CHẠY HIỆU ỨNG LÚC TẢI TRANG
                 // ------------------------------------------------------------------
                 window.addEventListener('load', () => {
                     syncUI();
                     updateCountdown();
                     animateCard();
                     startAutoFlip();
-                    initMusicPlayer();
                 });
             })();
     </script>
