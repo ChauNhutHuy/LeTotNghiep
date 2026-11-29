@@ -345,6 +345,36 @@
         <span id="musicLabel" class="font-medium tracking-tight">Still With You · Jung Kook</span>
     </button>
 
+    <!-- Màn hình bìa tối giản "Mở thiệp" để bật nhạc 100% trên mọi thiết bị -->
+    <div id="introGate" class="fixed inset-0 z-50 flex items-center justify-center px-6 bg-[#eef1f5]/90 backdrop-blur-2xl transition-all duration-700">
+        <div class="w-full max-w-sm text-center">
+            <p class="font-mono text-[10px] tracking-[0.22em] text-slate-400 uppercase">
+                GRADUATION 2026 · ĐH KIẾN TRÚC TP.HCM
+            </p>
+            <div class="w-10 h-[1px] bg-slate-300 mx-auto my-5"></div>
+
+            <p class="font-mono text-[10px] tracking-[0.2em] text-slate-400 uppercase">
+                Trân trọng kính mời
+            </p>
+            <p id="introGuestName" class="mt-2 font-serif text-2xl sm:text-[28px] font-medium text-slate-900 leading-snug">
+                Bạn & Gia đình
+            </p>
+            <p class="mt-2 text-[13px] text-slate-500">
+                Đến dự lễ tốt nghiệp của <span class="text-slate-800 font-medium">Huỳnh Trần Phương Trang</span>
+            </p>
+
+            <button id="btnOpenCard" type="button"
+                class="mt-8 inline-flex items-center justify-center gap-2.5 px-8 py-3.5 rounded-full bg-slate-900 hover:bg-crimson text-white text-xs font-medium tracking-[0.2em] uppercase shadow-lg shadow-slate-900/15 active:scale-95 transition-all">
+                <span>Mở thiệp</span>
+                <span aria-hidden="true">→</span>
+            </button>
+
+            <p class="mt-4 font-mono text-[10px] tracking-[0.14em] text-slate-400">
+                ♪ Still With You · Jung Kook
+            </p>
+        </div>
+    </div>
+
     <!-- Ánh sáng Studio & Các khối cầu bạc mờ nền -->
     <div class="studio-light-beam"></div>
     <div class="silver-sphere sphere-1"></div>
@@ -717,6 +747,7 @@
                     document.getElementById('cardDateVenue').textContent = state.cardDateVenue;
 
                     const guestLabel = state.attendee || DEFAULT_GUEST_LABEL;
+                    document.getElementById('introGuestName').textContent = guestLabel;
                     document.getElementById('backGuestName').textContent = guestLabel;
                     document.getElementById('infoGuestName').textContent = guestLabel;
 
@@ -884,6 +915,10 @@
                 let ytPlayer = null;
                 let ytReady = false;
                 let ytWaitingUnmute = false;
+                let cardOpened = false;
+
+                const introGate = document.getElementById('introGate');
+                const btnOpenCard = document.getElementById('btnOpenCard');
 
                 function updateMusicUI(playing) {
                     isMusicPlaying = playing;
@@ -1018,8 +1053,27 @@
                         });
                 }
 
-                // Khởi tạo nhạc sớm ngay khi script chạy để không phải chờ toàn trang load xong
+                // Khởi tạo giao diện & nhạc sớm ngay khi script chạy
+                syncUI();
                 initMusicPlayer();
+
+                btnOpenCard.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (cardOpened) return;
+                    cardOpened = true;
+                    userPaused = false;
+                    tryStartMusic(true);
+
+                    // Mở bìa thiệp mượt mà & bắt đầu vòng xoay giới thiệu thẻ 3D
+                    introGate.classList.add('opacity-0', 'pointer-events-none', 'scale-[1.02]');
+                    setTimeout(() => {
+                        introGate.style.display = 'none';
+                    }, 700);
+
+                    currentRotY = -360;
+                    targetRotY = 0;
+                    startAutoFlip();
+                });
 
                 // ------------------------------------------------------------------
                 // 6. KHỞI CHẠY HIỆU ỨNG LÚC TẢI TRANG
@@ -1028,7 +1082,6 @@
                     syncUI();
                     updateCountdown();
                     animateCard();
-                    startAutoFlip();
                 });
             })();
     </script>
